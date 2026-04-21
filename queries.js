@@ -81,16 +81,106 @@ console.log(`  Updated ${updateResult.affectedRows} person(s) email(s).`);
 
 
 // ======================================== TASK =============================================================
-// 1- Show persons who are enrolled in more than 2 courses, display their full name and course count
 
-// 2- list each distinct country and the number of persons in it, only show countries with more than 2 persons
- 
-// 3- Update the email of all persons who have at least one project, set it to their firstName + lastName + '@company.com
+  // —— TASK 1: Persons enrolled in MORE THAN 2 courses ——
+  console.log('\n── TASK 1: Persons enrolled in more than 2 courses ──');
 
-// 4- Delete all courses that belong to persons from a specific country
+  const [manyCoursesPersons] = await pool.query(`
+    SELECT
+      CONCAT(p.fName, ' ', p.lName) AS fullName,
+      COUNT(c.idcourse)             AS courseCount
+    FROM person p
+    INNER JOIN course c ON c.person_idperson = p.idperson
+    GROUP BY p.idperson
+    HAVING courseCount > 2
+    ORDER BY courseCount DESC
+  `);
 
-// 5- Show each country and the average number of languages spoken by persons from that country, only show countries where the average is more than 1
+  if (manyCoursesPersons.length > 0) {
+    manyCoursesPersons.forEach(row =>
+      console.log(`  ${row.fullName} → ${row.courseCount} course(s)`)
+    );
+  } else {
+    console.log('  No persons with more than 2 courses found.');
+  }
 
+  // —— TASK 2: Countries with MORE THAN 2 persons ——
+  console.log('\n── TASK 2: Countries with more than 2 persons ──');
+
+  const [countryCounts] = await pool.query(`
+    SELECT
+      country,
+      COUNT(idperson) AS personCount
+    FROM person
+    WHERE country IS NOT NULL AND country <> ''
+    GROUP BY country
+    HAVING personCount > 2
+    ORDER BY personCount DESC
+  `);
+
+  if (countryCounts.length > 0) {
+    countryCounts.forEach(row =>
+      console.log(`  ${row.country} → ${row.personCount} person(s)`)
+    );
+  } else {
+    console.log('  No countries with more than 2 persons found.');
+  }
+
+  // —— TASK 3: Update email for persons who have AT LEAST ONE project ——
+  console.log('\n── TASK 3: Update email for persons with at least one project ──');
+
+  const [emailUpdate] = await pool.query(`
+    UPDATE person p
+    INNER JOIN (
+      SELECT DISTINCT person_idperson FROM project
+    ) pr ON pr.person_idperson = p.idperson
+    SET p.Email = CONCAT(p.fName, p.lName, '@company.com')
+  `);
+
+  console.log(`  Updated ${emailUpdate.affectedRows} person(s) email(s).`);
+
+  // —— TASK 4: Delete courses belonging to persons from a SPECIFIC COUNTRY ——
+  const targetCountry = 'Egypt'; 
+  console.log(`\n── TASK 4: Delete courses for persons from "${targetCountry}" ──`);
+
+  const [courseDelete] = await pool.query(`
+    DELETE c
+    FROM course c
+    INNER JOIN person p ON p.idperson = c.person_idperson
+    WHERE p.country = ?
+  `, [targetCountry]);
+
+  console.log(`  Deleted ${courseDelete.affectedRows} course(s) belonging to persons from "${targetCountry}".`);
+
+  // —— TASK 5: Average languages per country (avg > 1) ——
+  console.log('\n── TASK 5: Countries where avg languages spoken > 1 ──');
+
+  const [avgLanguages] = await pool.query(`
+    SELECT
+      p.country,
+      AVG(langCount) AS avgLanguages
+    FROM (
+      SELECT
+        p.idperson,
+        p.country,
+        COUNT(l.idlanguage) AS langCount
+      FROM person p
+      LEFT JOIN language l ON l.person_idperson = p.idperson
+      WHERE p.country IS NOT NULL AND p.country <> ''
+      GROUP BY p.idperson, p.country
+    ) p
+    GROUP BY p.country
+    HAVING avgLanguages > 1
+    ORDER BY avgLanguages DESC
+  `);
+
+  if (avgLanguages.length > 0) {
+    avgLanguages.forEach(row =>
+      console.log(`  ${row.country} → avg ${parseFloat(row.avgLanguages).toFixed(2)} language(s)`)
+    );
+  } else {
+    console.log('  No countries with average languages > 1 found.');
+  }
 
   await pool.end();
 }
